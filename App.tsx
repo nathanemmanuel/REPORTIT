@@ -6,12 +6,12 @@ import FeedbackForm from './components/FeedbackForm';
 import AdminDashboard from './components/AdminDashboard';
 import { analyzeFeedback } from './services/geminiService';
 import { supabase } from './lib/supabase';
-import { LayoutDashboard, FileText, PlusCircle, ShieldAlert, Users, Key, Lock, X, Loader2 } from 'lucide-react';
+import { LayoutDashboard, FileText, PlusCircle, ShieldAlert, Users, Key, Lock, X, Loader2, WifiOff } from 'lucide-react';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!supabase);
   const [view, setView] = useState<'LOGIN' | 'PATIENT_PORTAL' | 'ADMIN_DASHBOARD'>('LOGIN');
   const [authModal, setAuthModal] = useState<{ role: UserRole | null, open: boolean }>({ role: null, open: false });
   const [password, setPassword] = useState('');
@@ -19,10 +19,38 @@ const App: React.FC = () => {
 
   // Initial Fetch & Real-time Subscription
   useEffect(() => {
+    if (!supabase) {
+      // Fallback: load some mock data if Supabase is not connected
+      setFeedbacks([
+        {
+          id: 'DEMO-1',
+          patientId: 'p1',
+          patientName: 'Kelechi Okafor',
+          isAnonymous: false,
+          facilityName: 'LASUTH',
+          state: 'Lagos',
+          lga: 'Ikeja',
+          category: FeedbackCategory.MALTREATMENT,
+          rating: 1,
+          comment: 'Sample report (Supabase not connected). Staff was rude.',
+          timestamp: Date.now() - 3600000,
+          status: 'Pending',
+          aiAnalysis: { 
+            sentiment: Sentiment.CRITICAL, 
+            summary: 'Solicitation of bribe and verbal abuse.', 
+            priority: 'High',
+            suggestedAction: 'Forward to Disciplinary Committee.'
+          }
+        }
+      ]);
+      setLoading(false);
+      return;
+    }
+
     const fetchFeedbacks = async () => {
       setLoading(true);
       try {
-        const { data, error } = await supabase
+        const { data, error } = await supabase!
           .from('feedbacks')
           .select('*')
           .order('timestamp', { ascending: false });
@@ -57,11 +85,16 @@ const App: React.FC = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      supabase!.removeChannel(channel);
     };
   }, []);
 
   const handleUpdateFeedback = async (updated: Feedback) => {
+    if (!supabase) {
+      setFeedbacks(prev => prev.map(f => f.id === updated.id ? updated : f));
+      return;
+    }
+
     try {
       const { error } = await supabase
         .from('feedbacks')
@@ -69,10 +102,9 @@ const App: React.FC = () => {
         .eq('id', updated.id);
 
       if (error) throw error;
-      // State is updated automatically via real-time subscription
     } catch (err) {
       console.error("Error updating feedback:", err);
-      alert("Failed to sync update to cloud. Please try again.");
+      alert("Failed to sync update to cloud. Check Supabase connection.");
     }
   };
 
@@ -119,6 +151,12 @@ const App: React.FC = () => {
         status: 'Pending'
       };
 
+      if (!supabase) {
+        setFeedbacks(prev => [newFeedback, ...prev]);
+        alert('Report saved locally. Note: Supabase is not connected.');
+        return;
+      }
+
       const { error } = await supabase
         .from('feedbacks')
         .insert(newFeedback);
@@ -128,7 +166,7 @@ const App: React.FC = () => {
       alert('Report submitted successfully and synced to cloud.');
     } catch (err) {
       console.error("Error submitting feedback:", err);
-      alert('Analysis completed but cloud sync failed. Check your connection.');
+      alert('Analysis completed but cloud sync failed.');
     }
   };
 
@@ -152,6 +190,12 @@ const App: React.FC = () => {
           </div>
         )}
         <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 border border-emerald-100">
+          {!supabase && (
+            <div className="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 text-amber-800">
+              <WifiOff className="h-5 w-5 flex-shrink-0" />
+              <p className="text-xs font-medium">Cloud database not connected. Using local storage mode.</p>
+            </div>
+          )}
           <div className="text-center mb-8">
             <div className="inline-block p-3 bg-emerald-100 rounded-full mb-4"><ShieldAlert className="h-10 w-10 text-emerald-600" /></div>
             <h1 className="text-3xl font-bold text-gray-900 uppercase tracking-tighter">REPORTIT</h1>
