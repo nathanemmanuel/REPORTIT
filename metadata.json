@@ -1,0 +1,9 @@
+{
+  "name": "REPORTIT",
+  "description": "A comprehensive patient feedback system for Nigerian healthcare facilities, enabling reporting of maltreatment, absenteeism, and service delays with photo/video evidence.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
